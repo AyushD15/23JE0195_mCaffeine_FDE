@@ -9,14 +9,17 @@
   },
   "dependencies": {
     "next": "latest",
+    "pg": "^8.23.1",
     "react": "latest",
     "react-dom": "latest"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "latest",
     "@types/node": "latest",
+    "@types/pg": "^8.23.1",
     "@types/react": "latest",
     "@types/react-dom": "latest",
+    "supabase": "^3.4.0",
     "tailwindcss": "latest",
     "typescript": "latest"
   }

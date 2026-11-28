@@ -131,7 +131,3 @@ The text layers are out. Sample 1–3 read cleanly and differ from the brief’s
 
 ---
 
-**User**
-
-completed the task
-
