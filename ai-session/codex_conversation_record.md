@@ -81,7 +81,4 @@ I’ll trace the POST error mapping and the draft-save RPC constraints, then che
 
 The actual cause of the reported HTTP 500 was not conclusively established: the previous log omitted the underlying error, while the authenticated remote RPC reproduction succeeded. The diagnostic logging now distinguishes a PostgREST error from a thrown application error and will expose the sanitized fields on a development rerun. The HTTP integration case was not rerun in this workspace because its test-account credentials were unavailable in the process environment.
 
-## Current user request
-
-generate a transcript file of our entire convertations in total
 
