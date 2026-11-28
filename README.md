@@ -1,6 +1,6 @@
 # PEP Brands Purchase Order Management
 
-A purchase order workspace for preparing orders and moving them through a clear review process. The current app includes a Next.js landing page, an initial Supabase PostgreSQL schema, and server-side health checks at `/api/health` and assignment-required `/health`. Authentication, PO CRUD/approval, and PDF handling are planned for later milestones.
+A purchase order workspace for preparing orders and moving them through a clear review process. The current app includes a Next.js landing page, Supabase SSR email/password authentication, a protected dashboard, an initial Supabase PostgreSQL schema, and server-side health checks at `/api/health` and assignment-required `/health`. PO CRUD/approval and PDF handling are planned for later milestones.
 
 ## Prerequisites
 
@@ -13,7 +13,7 @@ A purchase order workspace for preparing orders and moving them through a clear 
 npm install
 ```
 
-No environment variables or external services are required to run the landing page. `.env.example` lists names reserved for later milestones; they are not read by this version of the application.
+Supabase Auth configuration is required to use login and the protected dashboard. The public landing page and production build do not require an Auth account.
 
 ## Local development
 
@@ -33,13 +33,44 @@ npm start
 1. Push the project to a Git repository you control.
 2. In Vercel, create a project and import that repository.
 3. Keep the detected Next.js framework and default build settings (`npm run build`).
-4. Deploy. No database, authentication, or environment variables are needed for this milestone.
+4. Set the environment variables described below in Vercel before deploying. The database connection and Supabase Auth variables are server-configured; the Supabase URL and publishable key are designed for client visibility, and RLS remains the data access boundary.
 
 Vercel can also deploy from the command line with the Vercel CLI: run `vercel` to create/link a project, then `vercel --prod` to deploy. Deployment and publishing are intentionally left to the project owner.
 
 ## Current scope
 
-This milestone adds a Supabase PostgreSQL schema and server-side database health check. Authentication, PO CRUD/approval, and PDF extraction are not implemented yet.
+This milestone adds cookie-based Supabase Auth, login/logout, and an identity-protected dashboard. Role authorization, PO CRUD/approval, and PDF extraction are not implemented yet.
+
+## Supabase Auth (Milestone 3A)
+
+The app uses `@supabase/ssr` with the Next.js 16 `proxy.ts` convention. The proxy refreshes cookie sessions; protected pages verify identity on the server with `supabase.auth.getClaims()` and do not rely on the proxy alone. Cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` in production. Sign-in uses email and password through a server action. Sign-out clears the Supabase Auth session. There is no public signup page or signup API.
+
+### Configure Auth
+
+1. In the Supabase Dashboard, open **Project Settings → API** and copy the project URL and publishable key (or legacy anon key).
+2. Add these names and values to `.env.local` for local development. `.env.example` contains names only:
+
+   ```text
+   NEXT_PUBLIC_SUPABASE_URL=
+   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
+   ```
+
+3. Add the same values to the Vercel project environment for the environments you deploy, then redeploy.
+4. Keep the service-role key out of this application configuration. It must never be named `NEXT_PUBLIC_*` or included in browser code.
+
+### Login and protected dashboard
+
+Open `/login`, enter an assigned account's email and password, and submit. Successful authentication redirects to `/dashboard`; invalid credentials show a generic error. The dashboard verifies the signed-in identity server-side, displays the authenticated email, and provides a sign-out button. Opening `/dashboard` without a valid session redirects to `/login`.
+
+To check route behavior after setting the Auth variables:
+
+```bash
+npm run dev
+```
+
+Open `http://localhost:3000/login`. In a signed-out browser, request `http://localhost:3000/dashboard` and confirm it redirects to `/login`. Sign-in cannot be verified until a Supabase Auth test account exists. The four assignment accounts have not been created or provisioned in this milestone; their emails, passwords, and role assignments still require manual setup in a later milestone.
+
+No role checks or RLS policies were added in this milestone. The dashboard currently proves authentication only; it does not expose PO data.
 
 ## Supabase database (Milestone 2)
 
