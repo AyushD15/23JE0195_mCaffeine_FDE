@@ -29,16 +29,19 @@ test("accepts valid fields and normalizes exact values for NUMERIC RPC inputs", 
   assert.equal(result.value.items[0].unit_price, "100.00");
 });
 
-test("rejects malformed date, missing header fields, invalid money and invalid quantity", () => {
+test("rejects malformed date, missing PO number, invalid money and invalid quantity while allowing incomplete draft headers", () => {
   const result = validatePOInput({
     po_number: "", po_date: "2026-02-30", vendor_name: " ", document_total: "1.001",
     items: [{ sku: "", description: " ", quantity: "0", unit_price: "-1.00", line_total: "bad" }],
   });
   assert.equal(result.ok, false);
   if (result.ok) return;
-  for (const field of ["po_number", "po_date", "vendor_name", "document_total", "items.0.sku", "items.0.description", "items.0.quantity", "items.0.unit_price", "items.0.line_total"]) {
+  for (const field of ["po_number", "po_date", "document_total", "items.0.sku", "items.0.description", "items.0.quantity", "items.0.unit_price", "items.0.line_total"]) {
     assert.ok(result.fieldErrors[field], `expected error for ${field}`);
   }
+  const incomplete = validatePOInput({ po_number: "DRAFT-1", po_date: "", vendor_name: " ", document_total: "", items: [] });
+  assert.equal(incomplete.ok, true);
+  if (incomplete.ok) assert.equal(incomplete.value.vendor_name, null);
 });
 
 test("rejects protected client-controlled fields and unknown line-item columns", () => {
@@ -62,6 +65,16 @@ test("permits a document-total mismatch to remain a valid draft input", () => {
   });
   assert.equal(result.ok, true);
   if (result.ok) assert.equal(result.documentTotalDecimal, "142500.00");
+});
+
+test("permits a greater-than-one-rupee document mismatch in draft input", () => {
+  const result = validatePOInput({
+    po_number: "TEST-5-DRAFT-OVER-TOLERANCE", po_date: "2026-11-28", vendor_name: "Example Vendor",
+    document_total: "101.01",
+    items: [{ sku: "SKU-1", description: "One hundred rupees", quantity: "1.000", unit_price: "100.00", line_total: "100.00" }],
+  });
+  assert.equal(result.ok, true);
+  if (result.ok) assert.equal(result.documentTotalDecimal, "101.01");
 });
 
 test("rejects invalid line arithmetic but still accepts the correct half-up paise result", () => {

@@ -152,15 +152,15 @@ export function POForm({ mode, id, expectedUpdatedAt, initialValues }: POFormPro
             <ErrorText value={errors.po_number} />
           </label>
           <label className="text-sm font-medium">PO date
-            <input required type="date" value={values.po_date} onChange={(e) => setHeader("po_date", e.target.value)} className={`mt-2 ${inputClass(Boolean(errors.po_date))}`} aria-invalid={Boolean(errors.po_date)} />
+            <input type="date" value={values.po_date} onChange={(e) => setHeader("po_date", e.target.value)} className={`mt-2 ${inputClass(Boolean(errors.po_date))}`} aria-invalid={Boolean(errors.po_date)} />
             <ErrorText value={errors.po_date} />
           </label>
           <label className="text-sm font-medium">Vendor name
-            <input required value={values.vendor_name} onChange={(e) => setHeader("vendor_name", e.target.value)} className={`mt-2 ${inputClass(Boolean(errors.vendor_name))}`} aria-invalid={Boolean(errors.vendor_name)} />
+            <input value={values.vendor_name} onChange={(e) => setHeader("vendor_name", e.target.value)} className={`mt-2 ${inputClass(Boolean(errors.vendor_name))}`} aria-invalid={Boolean(errors.vendor_name)} />
             <ErrorText value={errors.vendor_name} />
           </label>
           <label className="text-sm font-medium">Printed document total (₹)
-            <input required inputMode="decimal" value={values.document_total} onChange={(e) => setHeader("document_total", e.target.value)} className={`mt-2 ${inputClass(Boolean(errors.document_total))}`} aria-invalid={Boolean(errors.document_total)} />
+            <input inputMode="decimal" value={values.document_total} onChange={(e) => setHeader("document_total", e.target.value)} className={`mt-2 ${inputClass(Boolean(errors.document_total))}`} aria-invalid={Boolean(errors.document_total)} />
             <ErrorText value={errors.document_total} />
           </label>
         </div>

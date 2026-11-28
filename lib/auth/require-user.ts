@@ -29,7 +29,30 @@ function safeErrorCode(error: unknown): string | undefined {
   return typeof code === "string" && /^[A-Z0-9_]+$/.test(code) ? code : undefined;
 }
 
+function safeDiagnosticField(error: unknown, field: "message" | "details" | "hint"): string | undefined {
+  if (typeof error !== "object" || error === null || !(field in error)) return undefined;
+  const value = (error as Record<string, unknown>)[field];
+  if (typeof value !== "string" || !value.trim()) return undefined;
+  return value
+    .replace(/[\r\n\t\u0000-\u001f]+/g, " ")
+    .replace(/postgres(?:ql)?:\/\/[^\s"']+/gi, "[connection string redacted]")
+    .replace(/\bBearer\s+[^\s,;]+/gi, "Bearer [redacted]")
+    .replace(/\b(?:eyJ[a-zA-Z0-9_-]{8,}\.)[a-zA-Z0-9_.-]+/g, "[token redacted]")
+    .replace(/\b(password|passwd|secret|token|api[_ -]?key|authorization|cookie)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]")
+    .slice(0, 500);
+}
+
 export function logAuthorizationError(event: string, error: unknown): void {
+  const developmentDiagnostic = process.env.NODE_ENV === "development"
+    ? {
+        supabaseError: {
+          code: safeErrorCode(error) ?? null,
+          message: safeDiagnosticField(error, "message") ?? null,
+          details: safeDiagnosticField(error, "details") ?? null,
+          hint: safeDiagnosticField(error, "hint") ?? null,
+        },
+      }
+    : {};
   console.error(
     JSON.stringify({
       level: "error",
@@ -37,6 +60,7 @@ export function logAuthorizationError(event: string, error: unknown): void {
       timestamp: new Date().toISOString(),
       category: "authorization_backend_error",
       code: safeErrorCode(error) ?? "AUTHORIZATION_REQUEST_FAILED",
+      ...developmentDiagnostic,
     }),
   );
 }

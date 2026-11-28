@@ -51,8 +51,8 @@ export default async function DashboardPage() {
         </div>
         <div className="mt-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
-            <h2 className="text-xl font-semibold">Purchase orders</h2>
-            <p className="mt-1 text-sm text-[var(--muted)]">Orders visible to your assigned roles.</p>
+            <h2 className="text-xl font-semibold">{roles.includes("APPROVER") && !roles.includes("CREATOR") ? "Review queue" : "Purchase orders"}</h2>
+            <p className="mt-1 text-sm text-[var(--muted)]">{roles.includes("APPROVER") && !roles.includes("CREATOR") ? "Submitted orders ready for review." : "Orders visible to your assigned roles. Submitted orders can be reviewed from their detail page."}</p>
           </div>
           {canCreate && <Link href="/pos/new" className="inline-flex justify-center rounded-xl bg-[var(--green)] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[var(--green-dark)]">Create PO</Link>}
         </div>

@@ -3,9 +3,9 @@ import { validateFinancials } from "./validation.ts";
 
 export type POInput = {
   po_number: string;
-  po_date: string;
-  vendor_name: string;
-  document_total: string;
+  po_date: string | null;
+  vendor_name: string | null;
+  document_total: string | null;
   items: Array<{
     sku: string;
     description: string;
@@ -16,7 +16,7 @@ export type POInput = {
 };
 
 export type POInputValidation =
-  | { ok: true; value: POInput; documentTotalDecimal: string }
+  | { ok: true; value: POInput; documentTotalDecimal: string | null }
   | { ok: false; fieldErrors: Record<string, string> };
 
 const forbiddenHeaderFields = [
@@ -60,19 +60,24 @@ export function validatePOInput(input: unknown): POInputValidation {
   }
 
   const poNumber = typeof input.po_number === "string" ? input.po_number.trim() : "";
-  const poDate = typeof input.po_date === "string" ? input.po_date : "";
-  const vendorName = typeof input.vendor_name === "string" ? input.vendor_name.trim() : "";
-  const documentTotal = typeof input.document_total === "string" ? input.document_total : "";
+  const poDateInput = typeof input.po_date === "string" ? input.po_date.trim() : "";
+  const vendorNameInput = typeof input.vendor_name === "string" ? input.vendor_name.trim() : "";
+  const documentTotal = typeof input.document_total === "string" ? input.document_total.trim() : "";
 
   if (!poNumber) errors.po_number = "required";
-  if (!poDate || !isDate(poDate)) errors.po_date = "invalid_date";
-  if (!vendorName) errors.vendor_name = "required";
+  if (poDateInput && !isDate(poDateInput)) errors.po_date = "invalid_date";
+  if (input.po_date !== undefined && input.po_date !== null && typeof input.po_date !== "string") errors.po_date = "invalid_date";
+  if (input.vendor_name !== undefined && input.vendor_name !== null && typeof input.vendor_name !== "string") errors.vendor_name = "invalid_text";
+  if (input.document_total !== undefined && input.document_total !== null && typeof input.document_total !== "string") errors.document_total = "invalid_money";
+  // Drafts may have incomplete header fields; nonblank values must still be valid.
   let totalPaise: bigint | null = null;
-  try {
-    totalPaise = parseMoneyToPaise(documentTotal);
-    if (totalPaise < BigInt(0)) errors.document_total = "must_not_be_negative";
-  } catch {
-    errors.document_total = "invalid_money";
+  if (documentTotal !== "") {
+    try {
+      totalPaise = parseMoneyToPaise(documentTotal);
+      if (totalPaise < BigInt(0)) errors.document_total = "must_not_be_negative";
+    } catch {
+      errors.document_total = "invalid_money";
+    }
   }
 
   const items: POInput["items"] = [];
@@ -113,17 +118,6 @@ export function validatePOInput(input: unknown): POInputValidation {
       } catch {
         errors[`${prefix}.line_total`] = "invalid_money";
       }
-      try {
-        const calculated = calculateLineTotalPaise(
-          parseQuantityToThousandths(quantity),
-          parseMoneyToPaise(unitPrice),
-        );
-        if (calculated !== parseMoneyToPaise(lineTotal)) {
-          errors[`${prefix}.line_total`] = "line_total_mismatch";
-        }
-      } catch {
-        // Syntax and domain errors have already been attached to their fields.
-      }
       let normalizedQuantity = quantity;
       let normalizedUnitPrice = unitPrice;
       let normalizedLineTotal = lineTotal;
@@ -141,6 +135,13 @@ export function validatePOInput(input: unknown): POInputValidation {
         normalizedLineTotal = decimalFromMinorUnits(parseMoneyToPaise(lineTotal), BigInt(100));
       } catch {
         // The field error above carries the user-facing validation result.
+      }
+      try {
+        if (calculateLineTotalPaise(parseQuantityToThousandths(quantity), parseMoneyToPaise(unitPrice)) !== parseMoneyToPaise(lineTotal)) {
+          errors[`${prefix}.line_total`] = "line_total_mismatch";
+        }
+      } catch {
+        // Syntax and domain errors were recorded above.
       }
       items.push({
         sku,
@@ -164,10 +165,16 @@ export function validatePOInput(input: unknown): POInputValidation {
   }
 
   if (Object.keys(errors).length) return { ok: false, fieldErrors: errors };
-  const parsedTotal = totalPaise as bigint;
+  const parsedTotal = totalPaise;
   return {
     ok: true,
-    value: { po_number: poNumber, po_date: poDate, vendor_name: vendorName, document_total: documentTotal.trim(), items },
-    documentTotalDecimal: decimalFromMinorUnits(parsedTotal, BigInt(100)),
+    value: {
+      po_number: poNumber,
+      po_date: poDateInput || null,
+      vendor_name: vendorNameInput || null,
+      document_total: documentTotal || null,
+      items,
+    },
+    documentTotalDecimal: parsedTotal === null ? null : decimalFromMinorUnits(parsedTotal, BigInt(100)),
   };
 }

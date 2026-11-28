@@ -126,7 +126,7 @@ export async function PATCH(
       return conflict("This PO can no longer be edited");
     }
 
-    const { data, error } = await auth.context.supabase.rpc("update_purchase_order_with_items", {
+    const { data, error } = await auth.context.supabase.rpc("save_purchase_order_draft", {
       p_id: id,
       p_expected_updated_at: expectedUpdatedAt,
       p_po_number: validation.value.po_number,

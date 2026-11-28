@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { POForm, type POFormValues } from "@/components/po/po-form";
 import { displayINR, displayPODate } from "@/lib/po/presentation";
+import { ReviewPOActions, SubmitPOButton } from "@/components/po/workflow-actions";
 
 type PageProps = { params: Promise<{ id: string }> };
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -24,12 +25,17 @@ export default async function PurchaseOrderPage({ params }: PageProps) {
   if (!roles.length) redirect("/dashboard");
   if (!po) notFound();
 
-  const { data: lines, error: lineError } = await supabase.from("purchase_order_items")
+  const [{ data: lines, error: lineError }, { data: history, error: historyError }] = await Promise.all([
+    supabase.from("purchase_order_items")
     .select("sku, description, quantity, unit_price, line_total, line_number")
-    .eq("purchase_order_id", id).order("line_number", { ascending: true });
-  if (lineError) return <main className="mx-auto max-w-4xl px-6 py-12"><p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800">The purchase order line items could not be loaded.</p></main>;
+    .eq("purchase_order_id", id).order("line_number", { ascending: true }),
+    supabase.from("purchase_order_status_history").select("id,previous_status,new_status,actor_id,created_at,comment").eq("purchase_order_id", id).order("created_at", { ascending: true }),
+  ]);
+  if (lineError || historyError) return <main className="mx-auto max-w-4xl px-6 py-12"><p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800">The purchase order details could not be loaded.</p></main>;
 
   const editable = po.creator_id === claims.sub && roles.includes("CREATOR") && (po.status === "DRAFT" || po.status === "REJECTED");
+  const canSubmit = editable;
+  const canReview = roles.includes("APPROVER") && po.creator_id !== claims.sub && po.status === "SUBMITTED";
   const initialValues: POFormValues = {
     po_number: po.po_number,
     po_date: po.po_date ?? "",
@@ -61,6 +67,9 @@ export default async function PurchaseOrderPage({ params }: PageProps) {
         {(po.status === "SUBMITTED" || po.status === "APPROVED") && <p className="mt-5 text-sm text-[var(--muted)]">This PO is locked for editing.</p>}
       </div>}
       {editable && <div className="mt-8"><POForm mode="edit" id={id} expectedUpdatedAt={po.updated_at} initialValues={initialValues} /></div>}
+      {canSubmit && <SubmitPOButton id={id} header={{ po_number: po.po_number, po_date: po.po_date ?? "", vendor_name: po.vendor_name ?? "", document_total: po.document_total === null ? "" : String(po.document_total) }} lines={initialValues.items} />}
+      {canReview && <ReviewPOActions id={id} />}
+      {!!history?.length && <section className="mt-8 rounded-2xl border border-[var(--line)] bg-white p-6"><h2 className="font-semibold">Status history</h2><ol className="mt-4 space-y-4">{history.map((entry) => <li key={entry.id} className="border-l-2 border-[var(--green)] pl-4 text-sm"><p className="font-medium">{entry.previous_status} → {entry.new_status}</p><p className="mt-1 text-[var(--muted)]">Actor {entry.actor_id} · {new Date(entry.created_at).toLocaleString()}</p>{entry.comment && <p className="mt-1">{entry.comment}</p>}</li>)}</ol></section>}
     </div>
   </main>;
 }

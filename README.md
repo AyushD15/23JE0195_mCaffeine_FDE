@@ -1,6 +1,6 @@
 # PEP Brands Purchase Order Management
 
-A purchase order workspace for preparing orders and moving them through a clear review process. The current app includes Supabase SSR authentication, role-aware PO visibility, draft PO creation and editing, a PostgreSQL schema, and server-side health checks at `/api/health` and `/health`.
+A purchase order workspace for preparing orders and moving them through a clear review process. The current app includes Supabase SSR authentication, role-aware PO visibility, draft PO creation/editing, submission and review workflow endpoints, PostgreSQL audit history, and server-side health checks at `/api/health` and `/health`.
 
 ## Prerequisites
 
@@ -39,7 +39,7 @@ Vercel can also deploy from the command line with the Vercel CLI: run `vercel` t
 
 ## Current scope
 
-The app uses cookie-based Supabase Auth, login/logout, role authorization, read-only PO APIs, and draft PO entry/editing. Submit/approve/reject workflow, action history, and PDF upload or extraction remain later milestones.
+The app uses cookie-based Supabase Auth, login/logout, role authorization, PO draft entry/editing, and submit/review workflow. PDF upload and extraction remain a later milestone.
 
 ## Supabase Auth (Milestone 3A)
 
@@ -80,7 +80,7 @@ The migration enables and forces RLS on the new child table and revokes Data API
 
 The server-only `lib/po/money.ts` and `lib/po/validation.ts` helpers accept decimal strings and use `bigint` paise / thousandths for financial calculations. Money accepts the assignment's rupee, `Rs.`, `INR`, and grouped formats and rejects more than two fractional digits. Quantity supports up to three decimal places to match the selected database precision. Products that fall between paise are rounded half up to the nearest paise. Indian grouping is used for formatted output. Each quantity × price comparison is separate from the PO comparison, which sums the supplied line totals against the printed document total.
 
-Validation keeps the printed total independent from the computed sum and reports line arithmetic separately from document-total mismatch. Each line total must equal quantity × unit price rounded half up to paise. A document-total mismatch remains saveable in a DRAFT. The assignment says arithmetic should match “within ₹1” but does not specify whether a difference of exactly ₹1 passes or how the tolerance maps to paise. The helper therefore requires callers to supply a tolerance in paise and an inclusive/exclusive boundary; `null` means the policy is unresolved and results are explicitly unevaluated. No document-total tolerance is enforced in this milestone. Whether a PO with no line items may be submitted is also unspecified; the form reports `Line items not checked` and does not treat an absent list as a pass.
+Validation keeps the printed total independent from the computed sum. Each individual line total must equal quantity × unit price rounded half up to paise in TypeScript and PostgreSQL. Drafts may have incomplete headers, no items, or a printed document total that differs from the line sum so they can be corrected. Submission requires all header fields and at least one line. The assignment's “within ₹1” rule is implemented as an inclusive ₹1.00 (100 paise) tolerance for the printed document total compared with the sum of line totals. A difference exactly ₹1.00 passes; ₹1.01 does not. The server helper provides UI/API feedback and PostgreSQL rechecks current database values before changing the status.
 
 ### Future write-migration security requirements
 
@@ -141,16 +141,26 @@ The initial migration enables RLS on all three tables. The new `20261128010000_a
 
 `lib/auth/require-user.ts` verifies each API request with Supabase SSR `getClaims()`. `lib/auth/require-role.ts` reads role rows through that user's Supabase client. `GET /api/pos` and `GET /api/pos/[id]` use this client and rely on RLS for row visibility; they do not use the direct PostgreSQL pool or a service-role key. Responses are 401 when unauthenticated, 403 when the signed-in user has no required application role, and 404 for malformed, nonexistent, or inaccessible PO IDs. Internal failures return a generic 500 and write only sanitized diagnostics to server logs. The `private.has_current_user_role` helper checks only the current `auth.uid()` and the `private` schema must remain outside the Data API's exposed schemas.
 
-Milestone 4C adds an unapplied migration for the atomic write RPCs. Review and apply `20261128040000_po_create_edit_rpc.sql` using the Supabase migration process before using PO create/edit. See [docs/AUTHORIZATION-TEST-PLAN.md](docs/AUTHORIZATION-TEST-PLAN.md) for the four-account authorization matrix and fixture/cleanup instructions. Submit/approve/reject, action history, and PDF upload/extraction are not implemented.
+Milestone 4C adds atomic draft write RPCs. See [docs/AUTHORIZATION-TEST-PLAN.md](docs/AUTHORIZATION-TEST-PLAN.md) for the four-account authorization matrix and fixture/cleanup instructions.
 
 ### Setup checks still required
 
-The M4C RPC migration has not been applied remotely by this implementation step. Apply it after review and confirm `20261128040000` appears in `npx supabase migration list --remote`. The remote migration history was not verified during implementation.
+The Milestone 5 workflow migration `20261128050000_po_submission_approval_workflow.sql` is new and has not been applied remotely. Review it, then apply using the Supabase CLI as described in the database section. This implementation does not deploy or change remote database state.
 
 ### Draft PO creation and editing (Milestone 4C)
 
 Creators can create a DRAFT PO at `/pos/new` and edit their own DRAFT or REJECTED POs from the dashboard. The server verifies the Supabase Auth claims and CREATOR role for every write. Header and ordered line-item writes use the authenticated Supabase client and SECURITY INVOKER RPCs. The database defaults ownership, status, IDs, and timestamps; request bodies cannot set those fields. The globally unique normalized PO number remains enforced by PostgreSQL.
 
-Money is submitted as decimal strings and converted to exact decimal text before PostgreSQL `NUMERIC(14,2)` storage. Quantity uses the existing `NUMERIC(12,3)` precision. The printed document total remains separate from line values. Line arithmetic must match exactly after half-up paise rounding; a line mismatch is rejected with a field error. A document-total mismatch remains saveable in a DRAFT, and no document-total tolerance is configured in this milestone. An empty item list displays “Line items not checked”.
+Money is submitted as decimal strings and converted to exact decimal text before PostgreSQL `NUMERIC(14,2)` storage. Quantity uses the existing `NUMERIC(12,3)` precision. The printed document total remains separate from line values. Line arithmetic must match exactly after half-up paise rounding; a line mismatch is rejected with a field error. A document-total mismatch remains saveable in a DRAFT; the submit workflow applies its configured inclusive ₹1.00 tolerance. An empty item list displays “Line items not checked” and cannot be submitted.
 
 For local API integration testing, start the app and provide process environment variables `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `PO_TEST_APP_URL`, and `TEST_CREATOR1_PASSWORD`, `TEST_CREATOR2_PASSWORD`, `TEST_APPROVER1_PASSWORD`, `TEST_LEAD1_PASSWORD`. Run `node scripts/test-po-create-edit-api.mjs`. The script uses real cookie-based sessions, creates unique `TEST-4C` records, never reads `.env.local`, and does not delete test data. Review its printed exact PO IDs and remove only those test rows after verifying ID, owner, and number. For the lead1 versus creator1 SUBMITTED-RPC test, provide `PO_TEST_CREATOR1_SUBMITTED_ID` for a disposable row created by creator1. To cover REJECTED/SUBMITTED/APPROVED edit cases, optionally provide disposable Creator-owned `PO_TEST_REJECTED_ID`, `PO_TEST_SUBMITTED_ID`, and `PO_TEST_APPROVED_ID`; the rejected case is modified to confirm editability, so never point it at ordinary assignment data.
+
+## Submission and approval workflow (Milestone 5)
+
+Creators may submit their own complete DRAFT or REJECTED PO. The database validates the locked current header and line rows in the status transition transaction, requires at least one line, preserves exact individual line arithmetic, and compares the printed document total with the sum of printed line totals using an inclusive ₹1.00 tolerance. Exactly ₹1.00 passes; ₹1.01 does not. The line-item write trigger locks the parent PO, serializing direct Data API writes against submission. Drafts can still be saved with incomplete headers, zero lines, or a document-total mismatch.
+
+Approvers can approve or reject SUBMITTED POs. Rejection requires a nonblank reason. `lead1` can act in both roles but cannot review a PO they created. Row locks ensure only one concurrent transition wins. Status history is append-only for normal users and visible only when its PO is visible under existing RLS. The review RPC returns its decision and audit row directly because an Approver loses SELECT visibility after the transition.
+
+The new migration is `supabase/migrations/20261128050000_po_submission_approval_workflow.sql`. It is not applied remotely by this change. Review it, then apply through the Supabase CLI migration workflow. It removes the 4C complete-header constraint to allow correctable drafts; it preserves the exact line-item arithmetic constraint and existing RLS policies and grants.
+
+Run local logic checks with `npm run test:financial`, `npm run test:po-validation`, and `npm run test:po-submission`. For runtime checks, provide process environment variables `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `PO_TEST_APP_URL`, and the four `TEST_*_PASSWORD` variables, start the app, then run `npm run test:workflow`. The script uses actual cookie sessions, never reads `.env.local`, and does not delete test POs. It prints their IDs and exact test numbers for manual cleanup. PDF upload and extraction remain a separate milestone.

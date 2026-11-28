@@ -57,7 +57,9 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    const { data, error } = await auth.context.supabase.rpc("create_purchase_order_with_items", {
+    const { data, error } = await auth.context.supabase.rpc("save_purchase_order_draft", {
+      p_id: null,
+      p_expected_updated_at: null,
       p_po_number: validation.value.po_number,
       p_po_date: validation.value.po_date,
       p_vendor_name: validation.value.vendor_name,
@@ -68,7 +70,7 @@ export async function POST(request: Request): Promise<Response> {
       if (databaseCode(error) === "23505") {
         return Response.json({ error: "A PO with this number already exists" }, { status: 409, headers: { "Cache-Control": "no-store" } });
       }
-      logAuthorizationError("purchase_order_create_failed", error);
+      logAuthorizationError("purchase_order_create_rpc_failed", error);
       return internalErrorResponse();
     }
     return Response.json(data, { status: 201, headers: { "Cache-Control": "no-store" } });
