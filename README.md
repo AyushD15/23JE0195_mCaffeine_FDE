@@ -72,6 +72,28 @@ Open `http://localhost:3000/login`. In a signed-out browser, request `http://loc
 
 No role checks or RLS policies were added in this milestone. The dashboard currently proves authentication only; it does not expose PO data.
 
+## PO data model and financial validation (Milestone 4A)
+
+The new `20261128020000_po_data_model.sql` migration adds nullable `po_date`, `vendor_name`, `document_total`, `extraction_method`, and `pdf_storage_path` columns. These remain nullable so existing rows are not assigned invented values. The existing globally unique generated `normalized_po_number` is unchanged. `purchase_order_items` stores ordered child rows with SKU, description, quantity (`NUMERIC(12,3)`), unit price and line total (`NUMERIC(14,2)`), and timestamps. The printed document total remains separate from the calculated sum of line totals. The PDF reference is a storage key, not a public URL.
+
+The migration enables and forces RLS on the new child table and revokes Data API table privileges; it adds no write policy or client grant. Apply it with the repository's normal migration process only after review. No remote migration has been run as part of this milestone.
+
+The server-only `lib/po/money.ts` and `lib/po/validation.ts` helpers accept decimal strings and use `bigint` paise / thousandths for financial calculations. Money accepts the assignment's rupee, `Rs.`, `INR`, and grouped formats and rejects more than two fractional digits. Quantity supports up to three decimal places to match the selected database precision. Products that fall between paise are rounded half up to the nearest paise. Indian grouping is used for formatted output. Each quantity × price comparison is separate from the PO comparison, which sums the supplied line totals against the printed document total.
+
+Validation keeps the printed total independent from the computed sum and reports arithmetic differences separately from invalid field errors. A mismatch remains a review diagnostic and does not prevent saving a DRAFT. The assignment says arithmetic should match “within ₹1” but does not specify whether a difference of exactly ₹1 passes or how the tolerance maps to paise. The helper therefore requires callers to supply a tolerance in paise and an inclusive/exclusive boundary; `null` means the policy is unresolved and results are explicitly unevaluated. Do not configure a submission rule until the boundary is decided consistently for line and document comparisons. Whether a PO with no line items may be submitted is also unspecified; this helper reports `Line items not checked` semantics and does not treat an absent list as a pass.
+
+### Future write-migration security requirements
+
+The later write migration must derive `creator_id` from `auth.uid()` (for example, a database default plus restricted column privileges or a controlled RPC), and must prevent clients from supplying or changing ownership. New records must start as `DRAFT`; normal users must not write `status`, generated `normalized_po_number`, timestamps, or other server-controlled columns. PO insert/update policies must require the authenticated Creator role, ownership, and an editable status (`DRAFT` or `REJECTED` for edits). Line-item policies must verify through the parent PO that it belongs to `auth.uid()` and is editable, so a client cannot attach rows to another creator's PO. Table grants and RLS must be designed together. Approver read access to submitted POs must remain intact. None of those write policies or grants are implemented in this milestone.
+
+Run the exact-arithmetic regression suite with:
+
+```bash
+npm run test:financial
+```
+
+This test command uses Node's experimental TypeScript type stripping and therefore needs Node.js 22.6 or newer. The application build remains on the project's Next.js Node.js prerequisite.
+
 ## Supabase database (Milestone 2)
 
 The application uses a server-only PostgreSQL connection for its health check. It does not use a Supabase service-role key, and no database credential is exposed to browser code.
