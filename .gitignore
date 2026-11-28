@@ -1,0 +1,36 @@
+# See https://git-scm.com/docs/gitignore for more about ignoring files.
+
+# Dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# Next.js build output
+/.next/
+/out/
+/build/
+
+# Production artifacts
+/dist/
+
+# Environment files and secrets
+.env*
+!.env.example
+
+# Vercel project metadata
+.vercel
+
+# TypeScript
+*.tsbuildinfo
+
+# Logs and diagnostics
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+*.log
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

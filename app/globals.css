@@ -1,0 +1,23 @@
+﻿@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --ink: #17251e;
+  --muted: #66746b;
+  --paper: #f6f7f3;
+  --green: #174d39;
+  --green-dark: #103a2b;
+  --lime: #d8f078;
+  --line: #e4e9e2;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: Arial, Helvetica, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+::selection { background: var(--lime); color: var(--ink); }
