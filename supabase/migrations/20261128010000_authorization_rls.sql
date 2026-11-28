@@ -1,7 +1,7 @@
 -- Server-side read authorization for profiles, roles, and purchase orders.
 -- User mutations are intentionally not granted in this milestone.
 
-create schema private;
+CREATE SCHEMA IF NOT EXISTS private;
 revoke all on schema private from public, anon, authenticated;
 grant usage on schema private to authenticated;
 

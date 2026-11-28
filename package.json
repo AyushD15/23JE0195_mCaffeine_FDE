@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test:financial": "node --experimental-strip-types tests/po-financial.test.mjs"
+    "test:financial": "node --experimental-strip-types tests/po-financial.test.mjs",
+    "test:po-validation": "node --experimental-strip-types tests/po-request-validation.test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
