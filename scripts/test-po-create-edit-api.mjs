@@ -259,15 +259,26 @@ try {
     return body;
   });
 
-  for (const [label, overrides] of [
-    ["NULL PO date", { p_po_date: null }],
-    ["NULL document total", { p_document_total: null }],
-    ["excess document-total precision", { p_document_total: "1.001" }],
-    ["blank PO number", { p_po_number: " \t " }],
-    ["blank vendor name", { p_vendor_name: " \t " }],
+
+  for (const [label, overrides, expectedCode] of [
+    ["NULL PO date", { p_po_date: null }, "22023"],
+    ["NULL document total", { p_document_total: null }, "22023"],
+    ["excess document-total precision", { p_document_total: "1.001" }, "22003"],
+    ["blank PO number", { p_po_number: " \t " }, "22023"],
+    ["blank vendor name", { p_vendor_name: " \t " }, "22023"],
   ]) {
-    await test(`direct RPC rejects ${label}`, () => assertRpcRejected(creator1, `TEST-4C-${runId}-NULL-${label.replaceAll(" ", "-").toUpperCase()}`, overrides, "22023"));
+    await test(
+      `direct RPC rejects ${label}`,
+      () =>
+        assertRpcRejected(
+          creator1,
+          `TEST-4C-${runId}-NULL-${label.replaceAll(" ", "-").toUpperCase()}`,
+          overrides,
+          expectedCode
+        )
+    );
   }
+
 
   for (const [label, item, expectedCode] of [
     ["zero quantity", { sku: "SKU", description: "test", quantity: "0.000", unit_price: "1.00", line_total: "0.00" }, "22023"],
