@@ -113,7 +113,13 @@ Request either `http://localhost:3000/api/health` or the assignment-compatible `
 
 The migration creates `profiles` linked to `auth.users`, `user_roles` with a composite `(user_id, role)` key so a user can hold both roles, the `po_status` enum, and a minimal `purchase_orders` table. Its generated normalized PO number is uppercase with whitespace removed, and a database unique constraint makes that normalized value globally unique. The source PO number is retained for display. The normalization rule preserves punctuation, so `PO-2026-001` and ` po - 2026-001 ` collide after normalization.
 
-RLS is enabled on the three tables with no client policies yet, so Supabase's client-facing Data API cannot read or write them until a later authorization milestone adds policies. This application milestone connects through a server-only database URL; treat that URL as a privileged secret. Authentication and application authorization are not implemented here.
+The initial migration enables RLS on all three tables. The new `20261128010000_authorization_rls.sql` migration adds own-profile/own-role reads, creator-owned PO reads, and submitted-PO reads for approvers; it grants only authenticated SELECT and adds no normal-user writes. Apply the new migration before using the PO read APIs. The health check still uses a server-only PostgreSQL URL; application PO reads use the user-scoped Supabase SSR client so these policies are evaluated for the signed-in user.
+
+### Authorization (Milestone 3C)
+
+`lib/auth/require-user.ts` verifies each API request with Supabase SSR `getClaims()`. `lib/auth/require-role.ts` reads role rows through that user's Supabase client. `GET /api/pos` and `GET /api/pos/[id]` use this client and rely on RLS for row visibility; they do not use the direct PostgreSQL pool or a service-role key. Responses are 401 when unauthenticated, 403 when the signed-in user has no required application role, and 404 for malformed, nonexistent, or inaccessible PO IDs. Internal failures return a generic 500 and write only sanitized diagnostics to server logs. The `private.has_current_user_role` helper checks only the current `auth.uid()` and the `private` schema must remain outside the Data API's exposed schemas.
+
+The migration has not been applied remotely by this implementation step. See [docs/AUTHORIZATION-TEST-PLAN.md](docs/AUTHORIZATION-TEST-PLAN.md) for the four-account test matrix and fixture/cleanup instructions. No PO writes, approval workflow, or history endpoints are implemented here.
 
 ### Setup checks still required
 
